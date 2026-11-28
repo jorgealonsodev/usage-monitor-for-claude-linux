@@ -6,6 +6,11 @@ System tray adapter on AyatanaAppIndicator3, exposing the minimal
 surface the application needs: a settable PIL icon, a title, a static
 menu built from plain data, and notification routing.
 
+Without a StatusNotifier host on the session bus (plain i3, other
+XEmbed-only trays) a ``Gtk.StatusIcon`` is used instead: it reports
+clicks, so left-click opens the default action (the usage popup) and
+right-click opens the menu.
+
 AppIndicator caches icons by file path, so every icon update is written
 to a new monotonically-numbered PNG file inside a per-instance runtime
 directory - reusing one filename would leave the panel showing the first
@@ -33,11 +38,28 @@ try:
     except (ValueError, ImportError):  # Ubuntu 20.04: fall back to the API-compatible AppIndicator3
         gi.require_version('AppIndicator3', '0.1')
         from gi.repository import AppIndicator3 as AyatanaAppIndicator3
-    from gi.repository import GLib, Gtk
+    from gi.repository import Gio, GLib, Gtk
 except Exception:  # bindings or display stack unavailable (headless import)
     AyatanaAppIndicator3 = None
+    Gio = None
     GLib = None
     Gtk = None
+
+
+def _has_status_notifier_host() -> bool:
+    """True when a StatusNotifierWatcher (AppIndicator host) owns its bus name."""
+    if Gio is None:
+        return True
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        reply = bus.call_sync(
+            'org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
+            'NameHasOwner', GLib.Variant('(s)', ('org.kde.StatusNotifierWatcher',)),
+            GLib.VariantType('(b)'), Gio.DBusCallFlags.NONE, 1000, None,
+        )
+        return bool(reply.unpack()[0])
+    except Exception:
+        return True  # unknown - keep the AppIndicator default
 
 # Marker object for a menu separator row.
 SEPARATOR = object()
@@ -104,10 +126,22 @@ class TrayIcon:
         self._icon_dir = self._make_icon_dir(name)
         self._icon_lock = threading.Lock()
         self._indicator = None
+        self._status_icon = None
+        self._default_callback: Callable[[], Any] | None = None
         self._gtk_menu = None
         self._check_syncers: list[Callable[[], None]] = []
 
-        if AyatanaAppIndicator3 is not None:
+        if Gtk is not None and not _has_status_notifier_host():
+            # XEmbed tray: Gtk.StatusIcon gets real click events.
+            self._status_icon = Gtk.StatusIcon()
+            self._status_icon.set_title(name)
+            self._status_icon.connect('activate', self._on_status_activate)
+            self._status_icon.connect('popup-menu', self._on_status_popup_menu)
+            self._build_menu(menu or [])
+            if title:
+                self._status_icon.set_tooltip_text(title)
+            self._status_icon.set_visible(True)
+        elif AyatanaAppIndicator3 is not None:
             self._indicator = AyatanaAppIndicator3.Indicator.new(
                 name, '', AyatanaAppIndicator3.IndicatorCategory.APPLICATION_STATUS,
             )
@@ -129,7 +163,7 @@ class TrayIcon:
     def icon(self, image: Any) -> None:
         """Set the tray icon from a PIL image (any thread)."""
         self._icon_image = image
-        if image is None or self._indicator is None:
+        if image is None or (self._indicator is None and self._status_icon is None):
             return
 
         # Write under the lock so two rapid renders cannot interleave their
@@ -151,7 +185,9 @@ class TrayIcon:
     def title(self, text: str) -> None:
         """Set the indicator title/tooltip (any thread)."""
         self._title = text
-        if self._indicator is not None:
+        if self._status_icon is not None:
+            self._on_main(self._status_icon.set_tooltip_text, text)
+        elif self._indicator is not None:
             self._on_main(self._indicator.set_title, text)
 
     @property
@@ -161,7 +197,9 @@ class TrayIcon:
     @visible.setter
     def visible(self, value: bool) -> None:
         self._visible = bool(value)
-        if self._indicator is not None:
+        if self._status_icon is not None:
+            self._on_main(self._status_icon.set_visible, self._visible)
+        elif self._indicator is not None:
             status = (
                 AyatanaAppIndicator3.IndicatorStatus.ACTIVE if value
                 else AyatanaAppIndicator3.IndicatorStatus.PASSIVE
@@ -186,6 +224,8 @@ class TrayIcon:
 
     def stop(self) -> None:
         """Hide the indicator and quit the GTK main loop (any thread)."""
+        if self._status_icon is not None:
+            self._on_main(self._status_icon.set_visible, False)
         if self._indicator is not None:
             self._on_main(self._indicator.set_status, AyatanaAppIndicator3.IndicatorStatus.PASSIVE)
         if Gtk is not None:
@@ -229,13 +269,26 @@ class TrayIcon:
         AppIndicator resolves and caches by path, so the fresh filename is
         what forces the panel to actually reload the pixels.
         """
-        self._indicator.set_icon_theme_path(self._icon_dir)
-        self._indicator.set_icon_full(path, self._title or self._name)
+        if self._status_icon is not None:
+            self._status_icon.set_from_file(path)
+        else:
+            self._indicator.set_icon_theme_path(self._icon_dir)
+            self._indicator.set_icon_full(path, self._title or self._name)
         if previous:
             try:
                 os.unlink(previous)
             except OSError:
                 pass
+
+    def _on_status_activate(self, _status_icon: Any) -> None:
+        """Left-click on the StatusIcon: run the default menu action."""
+        if self._default_callback is not None:
+            self._default_callback()
+
+    def _on_status_popup_menu(self, status_icon: Any, button: int, activate_time: int) -> None:
+        """Right-click on the StatusIcon: open the context menu."""
+        if self._gtk_menu is not None:
+            self._gtk_menu.popup(None, None, Gtk.StatusIcon.position_menu, status_icon, button, activate_time)
 
     def _build_menu(self, items: list) -> None:
         """Map the ``MenuItem`` structure onto a ``Gtk.Menu``."""
@@ -246,7 +299,8 @@ class TrayIcon:
         # Re-apply per-item visibility: show_all() reveals hidden items too.
         self._apply_visibility(menu)
         self._gtk_menu = menu
-        self._indicator.set_menu(menu)
+        if self._indicator is not None:
+            self._indicator.set_menu(menu)
 
     def _materialize_menu(self, items: list, top_level: bool = False) -> Any:
         menu = Gtk.Menu()
@@ -281,9 +335,11 @@ class TrayIcon:
             gtk_item.hide()
         gtk_item._tray_visible = bool(item.visible)  # noqa: SLF001 - own marker for _apply_visibility
 
-        if top_level and item.default and self._indicator is not None:
-            # Middle-click on the indicator triggers the default action.
-            self._indicator.set_secondary_activate_target(gtk_item)
+        if top_level and item.default:
+            self._default_callback = item.callback
+            if self._indicator is not None:
+                # Middle-click on the indicator triggers the default action.
+                self._indicator.set_secondary_activate_target(gtk_item)
 
         return gtk_item
 
