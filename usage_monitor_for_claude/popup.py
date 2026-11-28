@@ -37,7 +37,10 @@ try:
     import gi
     gi.require_version('Gtk', '3.0')
     gi.require_version('Gdk', '3.0')
-    gi.require_version('WebKit2', '4.1')
+    try:
+        gi.require_version('WebKit2', '4.1')
+    except ValueError:  # Ubuntu 20.04 only ships WebKit2 4.0
+        gi.require_version('WebKit2', '4.0')
     from gi.repository import Gdk, GLib, Gtk, WebKit2
 except Exception:  # bindings or display stack unavailable (headless import)
     Gdk = None

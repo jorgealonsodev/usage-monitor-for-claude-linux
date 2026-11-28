@@ -203,7 +203,10 @@ def _extract_server_message(response: requests.Response | None) -> str | None:
     try:
         msg = response.json().get('error', {}).get('message') or None
         if msg:
-            msg = msg.removesuffix(' Please try again later.').removesuffix(' Please try again later').strip()
+            for suffix in (' Please try again later.', ' Please try again later'):
+                if msg.endswith(suffix):
+                    msg = msg[:-len(suffix)]
+            msg = msg.strip()
         return msg or None
     except Exception:
         return None

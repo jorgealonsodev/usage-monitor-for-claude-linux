@@ -27,8 +27,13 @@ __all__ = ['SEPARATOR', 'MenuItem', 'TrayIcon']
 try:
     import gi
     gi.require_version('Gtk', '3.0')
-    gi.require_version('AyatanaAppIndicator3', '0.1')
-    from gi.repository import AyatanaAppIndicator3, GLib, Gtk
+    try:
+        gi.require_version('AyatanaAppIndicator3', '0.1')
+        from gi.repository import AyatanaAppIndicator3
+    except (ValueError, ImportError):  # Ubuntu 20.04: fall back to the API-compatible AppIndicator3
+        gi.require_version('AppIndicator3', '0.1')
+        from gi.repository import AppIndicator3 as AyatanaAppIndicator3
+    from gi.repository import GLib, Gtk
 except Exception:  # bindings or display stack unavailable (headless import)
     AyatanaAppIndicator3 = None
     GLib = None
