@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import functools
 import subprocess
-from typing import Callable
+from typing import Any, Callable
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -255,7 +255,7 @@ def create_icon_image(
     else:
         text, font = 'C', load_font(42)
 
-    bbox = draw.textbbox((0, 0), text, font=font, stroke_width=stroke_width)
+    bbox = _text_bbox(draw, text, font, stroke_width)
     tw = bbox[2] - bbox[0]
     draw.text(((S - tw) / 2 - bbox[0], -bbox[1]), text, fill=glyph_color, font=font, stroke_width=stroke_width, stroke_fill=glyph_color)
 
@@ -269,10 +269,25 @@ def create_icon_image(
     return img
 
 
+def _text_bbox(draw: ImageDraw.ImageDraw, text: str, font: Any, stroke_width: int = 0) -> tuple[int, int, int, int]:
+    """``draw.textbbox((0, 0), ...)`` with a fallback for Pillow < 8.0.
+
+    Older Pillow (e.g. 7.0 on Ubuntu 20.04) has no ``textbbox``; there
+    ``textsize`` includes the font's offset plus twice the stroke, and
+    ``getoffset`` gives the left/top offset of the ink.
+    """
+    textbbox = getattr(draw, 'textbbox', None)
+    if textbbox is not None:
+        return textbbox((0, 0), text, font=font, stroke_width=stroke_width)
+    width, height = draw.textsize(text, font=font, stroke_width=stroke_width)
+    offset_x, offset_y = font.getoffset(text) if hasattr(font, 'getoffset') else (0, 0)
+    return (offset_x - stroke_width, offset_y - stroke_width, width - stroke_width, height - stroke_width)
+
+
 def _draw_centered_text(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.FreeTypeFont | ImageFont.ImageFont, stroke_width: int, fg: tuple,
         box_top: int = 0, box_height: int = ICON_SIZE) -> None:
     """Draw *text* horizontally centered, vertically centered within the given box."""
-    bbox = draw.textbbox((0, 0), text, font=font, stroke_width=stroke_width)
+    bbox = _text_bbox(draw, text, font, stroke_width)
     tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
     x = (ICON_SIZE - tw) / 2 - bbox[0]
     y = box_top + (box_height - th) / 2 - bbox[1]
@@ -368,7 +383,7 @@ def create_status_image(text: str, light_taskbar: bool = False) -> Image.Image:
     img = Image.new('RGBA', (S, S), TRANSPARENT)
     draw = ImageDraw.Draw(img)
     font = load_font(46)
-    bbox = draw.textbbox((0, 0), text, font=font)
+    bbox = _text_bbox(draw, text, font)
     tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
     draw.text(((S - tw) / 2 - bbox[0], (S - th) / 2 - bbox[1]), text, fill=fg_dim, font=font)
 

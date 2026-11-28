@@ -29,8 +29,10 @@ else
         "$PY" -c 'import gi; gi.require_version("Gtk", "3.0")' >/dev/null 2>&1 \
             || MISSING="$MISSING gir1.2-gtk-3.0"
         "$PY" -c 'import gi; gi.require_version("WebKit2", "4.1")' >/dev/null 2>&1 \
+            || "$PY" -c 'import gi; gi.require_version("WebKit2", "4.0")' >/dev/null 2>&1 \
             || MISSING="$MISSING gir1.2-webkit2-4.1"
         "$PY" -c 'import gi; gi.require_version("AyatanaAppIndicator3", "0.1")' >/dev/null 2>&1 \
+            || "$PY" -c 'import gi; gi.require_version("AppIndicator3", "0.1")' >/dev/null 2>&1 \
             || MISSING="$MISSING gir1.2-ayatanaappindicator3-0.1"
         "$PY" -c 'import gi; gi.require_version("Notify", "0.7")' >/dev/null 2>&1 \
             || MISSING="$MISSING gir1.2-notify-0.7"
