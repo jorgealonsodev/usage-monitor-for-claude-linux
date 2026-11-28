@@ -525,8 +525,16 @@ class UsagePopup:
 
             # Show invisibly so the page can lay out and report its real
             # height; the first report resizes, positions and reveals it.
-            window.set_opacity(0.0)
-            window.show_all()
+            webview.show()
+            screen = window.get_screen()
+            if screen is not None and screen.is_composited():
+                window.set_opacity(0.0)
+                window.show_all()
+            else:
+                # Without a compositor opacity is ignored and the empty
+                # window would flash on screen - keep it unmapped (but
+                # realized) until the first height report positions it.
+                window.realize()
             webview.load_uri((_POPUP_DIR / 'popup.html').as_uri())
         except Exception:
             self._close()
