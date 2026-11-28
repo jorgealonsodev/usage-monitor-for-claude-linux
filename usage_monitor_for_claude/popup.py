@@ -415,6 +415,8 @@ class UsagePopup:
     _CHECK_MS = 2000
     _INITIAL_HEIGHT = 400
 
+    _FOCUS_GRACE = 1.0  # seconds after showing in which focus loss is ignored
+
     def __init__(self, app: UsageMonitorForClaude) -> None:
         """Create and display a popup window with usage details.
 
@@ -457,6 +459,14 @@ class UsagePopup:
         # _INITIAL_HEIGHT tall.
         self._last_height = 0
         self._shown = False
+        # True once the window actually received keyboard focus.  Tiling WMs
+        # such as i3 can deliver a focus-out before the popup ever had focus;
+        # closing on that would dismiss the popup the instant it appears.
+        self._had_focus = False
+        # monotonic time the popup became visible; focus-outs right after
+        # showing are WM placement noise (i3) and must not dismiss it.
+        self._shown_at = 0.0
+        self._refocus_attempts = 0
         # Position saved when a previous popup was dragged; restored on the
         # first placement when it still touches a monitor's work area.
         self._saved_position = state.load_popup_position()
@@ -505,6 +515,7 @@ class UsagePopup:
             window.set_type_hint(Gdk.WindowTypeHint.UTILITY)
             window.set_default_size(self._window_width(), self._to_window_pixels(self._INITIAL_HEIGHT))
             window.add(webview)
+            window.connect('focus-in-event', self._on_focus_in)
             window.connect('focus-out-event', self._on_focus_out)
             window.connect('key-press-event', self._on_key_press)
             window.connect('destroy', self._on_window_destroyed)
@@ -593,9 +604,23 @@ class UsagePopup:
 
     # Dismissal
 
+    def _on_focus_in(self, _widget: Any = None, _event: Any = None) -> bool:
+        if self._shown:
+            self._had_focus = True
+        return False
+
     def _on_focus_out(self, _widget: Any = None, _event: Any = None) -> bool:
         """Close on focus loss unless pinned (or mid-drag on the header)."""
-        if self._shown and not self._pinned and not self._dragging:
+        had_focus = getattr(self, '_had_focus', True)
+        if (self._shown and had_focus and not self._pinned and not self._dragging
+                and time.monotonic() - getattr(self, '_shown_at', 0.0) < self._FOCUS_GRACE
+                and getattr(self, '_refocus_attempts', 0) < 3):
+            # Spurious focus loss right after appearing - take focus back.
+            self._refocus_attempts = getattr(self, '_refocus_attempts', 0) + 1
+            if GLib is not None:
+                GLib.timeout_add(150, self._present_window)
+            return False
+        if self._shown and had_focus and not self._pinned and not self._dragging:
             self._close()
         return False
 
@@ -840,6 +865,7 @@ class UsagePopup:
     def _show_window(self) -> None:
         """Make the popup visible after the first resize positioned it correctly."""
         self._shown = True
+        self._shown_at = time.monotonic()
         if GLib is not None:
             GLib.idle_add(self._present_window)
         threading.Thread(target=self._update_loop, daemon=True).start()
