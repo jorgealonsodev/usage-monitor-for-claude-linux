@@ -33,7 +33,7 @@ mkdir -p "$DIST"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 
-DEPENDS="python3 (>= 3.10), python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1, gir1.2-ayatanaappindicator3-0.1, gir1.2-notify-0.7, python3-requests, python3-pil, libxss1, fonts-dejavu-core"
+DEPENDS="python3 (>= 3.8), python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1 | gir1.2-webkit2-4.0, gir1.2-ayatanaappindicator3-0.1 | gir1.2-appindicator3-0.1, gir1.2-notify-0.7, python3-requests, python3-pil, libxss1, fonts-dejavu-core"
 
 # ---------------------------------------------------------------------------
 # Common payload tree (maps to /usr in the .deb and ~/.local in the tarball).

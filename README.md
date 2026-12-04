@@ -44,6 +44,7 @@ Not on a Debian-family distro, or no sudo? See [Installation](#installation) for
 The AppIndicator tray protocol has no click events, so the interaction model differs slightly:
 
 - **Left-click opens the menu** (there is no click-to-open). **Show Claude Usage** is the first menu entry and also the **middle-click** (secondary activate) action.
+- **Exception - XEmbed-only trays** (plain i3 and other panels without a StatusNotifier host): the icon falls back to a classic GTK status icon, which does get clicks - **left-click opens the popup** and **right-click opens the menu**.
 - **There is no double-click gesture.** When `on_double_click_command` is configured, it appears as a dedicated menu entry instead.
 - The popup closes when it loses focus (click anywhere else) or on **Escape**, unless pinned. It opens in the work-area corner nearest the pointer - or at the position you last dragged it to.
 - The popup can be dragged by holding its header bar without pinning it first (upstream gates dragging behind the pin).
@@ -74,7 +75,7 @@ This tool handles your Claude Code OAuth token, so you should be able to verify 
 
 ## Requirements
 
-- **Linux** with a system tray that supports AppIndicator/StatusNotifier icons. Developed and tested on Debian/Ubuntu-family distributions (Debian, Ubuntu, Linux Mint); other distributions work if the GTK 3 / WebKit2GTK 4.1 / AyatanaAppIndicator3 stack is available
+- **Linux** with a system tray that supports AppIndicator/StatusNotifier icons. Developed and tested on Debian/Ubuntu-family distributions (Debian, Ubuntu, Linux Mint); other distributions work if the GTK 3 / WebKit2GTK 4.1 / AyatanaAppIndicator3 stack is available. Ubuntu 20.04 also works: the app falls back to WebKit2GTK 4.0 and AppIndicator3 there, and runs on Python 3.8
 - **X11 recommended.** On Wayland the app runs, but idle detection degrades gracefully to "never idle" (polling does not pause on inactivity; lock detection via logind still works) and popup positioning may be limited by the compositor
 - **[Claude Code](https://docs.anthropic.com/en/docs/claude-code)** installed and logged in (CLI or IDE extension - any variant works). The app reads the OAuth token that Claude Code stores locally (`~/.claude/.credentials.json`), or from `CLAUDE_CONFIG_DIR` when that is set; the `--config-dir="<path>"` command-line parameter overrides both. To run one instance per Claude account, log each account in via Claude Code with `CLAUDE_CONFIG_DIR` pointing at its own directory first
 
@@ -127,7 +128,8 @@ Optional flags: `--config-dir="<path>"` (monitor a specific Claude config direct
 
 | Action | What happens |
 |---|---|
-| **Left-click** the tray icon | Opens the menu - **Show Claude Usage** is the first entry |
+| **Left-click** the tray icon | Opens the menu - **Show Claude Usage** is the first entry (on XEmbed-only trays such as plain i3: opens the popup directly) |
+| **Right-click** the tray icon | On XEmbed-only trays such as plain i3: opens the menu |
 | **Middle-click** the tray icon | Opens the detail popup directly (same as **Show Claude Usage**) |
 | **Hold + drag** the popup header | Moves the popup anywhere - the position is remembered for the next open |
 | **Menu → Double-click** | Runs the [`on_double_click_command`](docs/event-commands.md) - the entry only appears when the command is configured |

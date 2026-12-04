@@ -26,7 +26,7 @@ API_URL_USAGE = 'https://api.anthropic.com/api/oauth/usage'
 API_URL_PROFILE = 'https://api.anthropic.com/api/oauth/profile'
 CLAUDE_CONFIG_DIR = Path(os.environ.get('CLAUDE_CONFIG_DIR', '')) if os.environ.get('CLAUDE_CONFIG_DIR') else Path.home() / '.claude'
 CLAUDE_CREDENTIALS = CLAUDE_CONFIG_DIR / '.credentials.json'
-_FALLBACK_USER_AGENT = 'claude-code/2.1.204'
+_FALLBACK_USER_AGENT = 'claude-code/2.1.332'
 
 
 def read_access_token() -> str | None:
@@ -203,7 +203,10 @@ def _extract_server_message(response: requests.Response | None) -> str | None:
     try:
         msg = response.json().get('error', {}).get('message') or None
         if msg:
-            msg = msg.removesuffix(' Please try again later.').removesuffix(' Please try again later').strip()
+            for suffix in (' Please try again later.', ' Please try again later'):
+                if msg.endswith(suffix):
+                    msg = msg[:-len(suffix)]
+            msg = msg.strip()
         return msg or None
     except Exception:
         return None

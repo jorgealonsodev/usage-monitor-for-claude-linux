@@ -258,13 +258,11 @@ class TestStartupFailureWindow(unittest.TestCase):
         def fake_monotonic() -> float:
             return next(launch_timestamps, runtime)
 
-        with (
-            patch('usage_monitor_for_claude.command.dialogs') as mock_dialogs,
-            patch('builtins.print') as mock_print,
-            patch('usage_monitor_for_claude.command.threading.Thread') as mock_thread,
-            patch('usage_monitor_for_claude.command.time.monotonic', fake_monotonic),
-            patch('usage_monitor_for_claude.command.subprocess.Popen') as mock_popen,
-        ):
+        with patch('usage_monitor_for_claude.command.dialogs') as mock_dialogs, \
+                patch('builtins.print') as mock_print, \
+                patch('usage_monitor_for_claude.command.threading.Thread') as mock_thread, \
+                patch('usage_monitor_for_claude.command.time.monotonic', fake_monotonic), \
+                patch('usage_monitor_for_claude.command.subprocess.Popen') as mock_popen:
             mock_popen.return_value.communicate.return_value = ('', 'the failure detail')
             mock_popen.return_value.returncode = returncode
 

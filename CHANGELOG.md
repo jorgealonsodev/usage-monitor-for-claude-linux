@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.22.0-linux] - 2026-11-27
+
+### Added
+
+- On trays without a StatusNotifier host (plain i3 and other XEmbed-only trays) the icon is now a `Gtk.StatusIcon`, which receives clicks: **left-click opens the usage popup** and **right-click opens the menu**. Clicking the icon while the popup is open closes it. Desktops with an AppIndicator host keep the previous behaviour
+
+### Fixed
+
+- Runs on Ubuntu 20.04: falls back to `AppIndicator3` when `AyatanaAppIndicator3` is missing, to WebKit2 `4.0` when `4.1` is missing, and no longer uses `str.removesuffix` (Python 3.9+)
+- The popup rendered as an empty dark box on WebKitGTK older than 2.42: its stylesheet used CSS nesting, which those versions ignore, so the content never became visible. The stylesheet is now flat CSS
+- On i3 the popup closed the instant it appeared: the window manager briefly moves focus away right after mapping. Focus loss before the popup ever had focus, or within one second of showing, is now ignored and the popup takes focus back
+- Without a compositor an empty 400 px window flashed on screen while the popup loaded (window opacity is ignored without compositing), and the popup first appeared header-sized before jumping to its real height. The window now stays unmapped until the content is laid out, and heights reported before the data is rendered are ignored
+
 ## [1.21.4-linux] - 2026-09-04
 
 ### Added

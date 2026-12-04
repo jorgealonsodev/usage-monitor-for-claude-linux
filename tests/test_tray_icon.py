@@ -373,10 +373,12 @@ def _real_font():
     """Return a real PIL font for rendering tests."""
     from PIL import ImageFont
 
-    try:
-        return ImageFont.truetype('arial.ttf', 20)
-    except OSError:
-        return ImageFont.load_default()
+    for name in ('arial.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'):
+        try:
+            return ImageFont.truetype(name, 20)
+        except OSError:
+            continue
+    return ImageFont.load_default()
 
 
 class TestCreateIconImage(unittest.TestCase):
@@ -1200,7 +1202,7 @@ class TestIconColorLevelsUnsetParity(unittest.TestCase):
 
         # Glyph (pct_top in (0, 100) renders the percentage)
         text, font = f'{min(pct_top, 99):.0f}', tray_icon_mod.load_font(40)
-        bbox = draw.textbbox((0, 0), text, font=font, stroke_width=0)
+        bbox = tray_icon_mod._text_bbox(draw, text, font, 0)
         tw = bbox[2] - bbox[0]
         draw.text(((S - tw) / 2 - bbox[0], -bbox[1]), text, fill=fg, font=font, stroke_width=0, stroke_fill=fg)
 

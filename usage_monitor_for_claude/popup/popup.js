@@ -446,6 +446,11 @@ function updateBarElement(div, entry) {
 // scrollHeight is rounded to whole pixels, so it can land just under the real
 // content height and clip the last row; the bounding rect keeps the fraction.
 new ResizeObserver(() => {
+    // Before init() only the bare header exists - reporting that height
+    // would show a tiny popup that then jumps to its real size.
+    if (!els) {
+        return;
+    }
     const body = document.body;
     const height = Math.ceil(Math.max(body.scrollHeight, body.getBoundingClientRect().height));
     if (window.pywebview?.api?.report_height) {
